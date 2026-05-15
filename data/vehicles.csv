@@ -1,0 +1,7 @@
+id,type,capacity_kg,refrigerated,preferred_zone_kind
+V01,small_van,300,false,paris
+V02,small_van,300,false,paris
+V03,small_van,300,false,paris
+V04,large_van,800,false,suburb
+V05,large_van,800,false,suburb
+V06,refrigerated_van,400,true,any

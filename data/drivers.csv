@@ -1,0 +1,6 @@
+id,name,refrigerated_certified,known_zones,shift_start
+DR01,Ahmed Benali,true,paris_centre;paris_nord;paris_est;paris_sud;paris_ouest;suburb_north,07:30
+DR02,Sophie Martin,true,paris_centre;paris_sud;paris_ouest;suburb_west;suburb_south,08:00
+DR03,Thomas Dubois,false,paris_nord;paris_est;suburb_north;suburb_east,08:00
+DR04,Léa Petit,false,paris_sud;paris_ouest;suburb_west;suburb_south,08:00
+DR05,Marie Kone,false,paris_centre;paris_nord;paris_sud;paris_est;paris_ouest,08:00

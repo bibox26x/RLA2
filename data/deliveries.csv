@@ -1,0 +1,19 @@
+id,client_name,client_type,address,zone,lat,lon,priority,time_window_start,time_window_end,refrigerated,service_minutes,notes
+D01,Hôpital Necker,hospital,"149 Rue de Sèvres, 75015 Paris",paris_sud,48.8470,2.3154,critical,08:00,09:00,false,10,Délivrance urgente de médicaments
+D02,Hôpital Saint-Louis,hospital,"1 Av. Claude Vellefaux, 75010 Paris",paris_nord,48.8738,2.3703,critical,08:00,09:00,false,10,Matériel chirurgical
+D03,Centre Hospitalier Sud Francilien,hospital,"40 Av. de la République, 91100 Corbeil",suburb_south,48.6086,2.4753,critical,08:00,09:00,false,10,Deliberately tight — vérifier si arrivée ≤09:00
+D04,Pharmacie Centrale Paris,pharmacy,"10 Bd de Sébastopol, 75004 Paris",paris_centre,48.8589,2.3519,critical,08:00,09:00,true,10,Vaccins réfrigérés à livrer tôt
+D05,Pharmacie du Nord,pharmacy,"25 Rue de Flandre, 75019 Paris",paris_nord,48.8887,2.3756,strict,10:00,10:30,true,10,Produits réfrigérés — fenêtre stricte
+D06,Labo Bio Suburb,lab,"15 Av. Georges Clemenceau, 92000 Nanterre",suburb_west,48.8922,2.2070,flexible,09:00,12:00,true,10,Prélèvements réfrigérés le matin
+D07,Pharmacie Les Halles,pharmacy,"1 Rue Pierre Lescot, 75001 Paris",paris_centre,48.8625,2.3465,strict,10:00,10:30,false,10,Fenêtre serrée de livraison
+D08,Laboratoire Cerba,lab,"7 Rue du Bois Briard, 91000 Évry",suburb_east,48.6234,2.4293,strict,14:00,14:30,false,10,Analyses à récupérer dans la fenêtre
+D09,Pharmacie de l'Est,pharmacy,"150 Rue de Bagnolet, 75020 Paris",paris_est,48.8617,2.4124,flexible,09:00,17:00,false,10,Standard
+D10,Clinique des Lilas,clinic,"5 Rue du Coq Français, 93260 Les Lilas",paris_est,48.8780,2.4205,flexible,09:00,17:00,false,10,Standard
+D11,Pharmacie Montparnasse,pharmacy,"25 Bd du Montparnasse, 75006 Paris",paris_sud,48.8449,2.3246,flexible,09:00,17:00,false,10,Standard
+D12,Clinique Saint-Michel,clinic,"15 Rue de la Santé, 75013 Paris",paris_sud,48.8345,2.3485,flexible,09:00,17:00,false,10,Standard
+D13,Pharmacie de l'Ouest,pharmacy,"80 Rue de Passy, 75016 Paris",paris_ouest,48.8576,2.2755,flexible,09:00,17:00,false,10,Standard
+D14,Clinique de l'Ouest,clinic,"10 Rue du Commandant Pilot, 92200 Neuilly",paris_ouest,48.8843,2.2684,flexible,09:00,17:00,false,10,Standard
+D15,Pharmacie Saint-Denis,pharmacy,"50 Rue Gabriel Péri, 93200 Saint-Denis",suburb_north,48.9366,2.3574,flexible,09:00,17:00,false,10,Standard
+D16,Clinique Pasteur,clinic,"30 Av. Paul Vaillant-Couturier, 93200 Saint-Denis",suburb_north,48.9245,2.3601,flexible,09:00,17:00,false,10,Standard
+D17,Pharmacie Créteil,pharmacy,"12 Rue du Général Leclerc, 94000 Créteil",suburb_south,48.7890,2.4559,flexible,09:00,17:00,false,10,Standard
+D18,Pharmacie Montreuil,pharmacy,"40 Rue de Paris, 93100 Montreuil",suburb_east,48.8633,2.4446,flexible,09:00,17:00,false,10,Standard
