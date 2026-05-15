@@ -20,7 +20,7 @@
     iconAnchor: [12, 12],
   });
   L.marker([data.depot.lat, data.depot.lon], { icon: depotIcon })
-    .bindPopup("<b>Depot</b><br>Central Paris")
+    .bindPopup("<b>" + data.depot.name + "</b><br>Suburban warehouse — vehicles start and end here")
     .addTo(map);
 
   const allMarkers = [];

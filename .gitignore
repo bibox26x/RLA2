@@ -13,6 +13,7 @@ venv/
 # Editor
 .vscode/
 .idea/
+.claude/
 
 # Generated output (kept tracked-but-empty via output/.gitkeep)
 output/*

@@ -14,7 +14,10 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 OUT = ROOT / "output"
 
-DEPOT = {"name": "Depot", "lat": 48.8566, "lon": 2.3522}
+# Suburban logistics warehouse — Rungis area, inner southern Paris suburbs.
+# The lat/lon is used for map visualization; travel times to each zone come
+# from the company's operational averages in data/travel_times.csv.
+DEPOT = {"name": "Warehouse Rungis", "lat": 48.7569, "lon": 2.3500}
 WORK_DAY_START = "08:00"
 CRITICAL_TARGET = "09:00"
 SOFT_SHIFT_HOURS = 8
@@ -54,6 +57,7 @@ def load_deliveries() -> list[dict]:
             row["lat"] = float(row["lat"])
             row["lon"] = float(row["lon"])
             row["service_minutes"] = int(row["service_minutes"])
+            row["weight_kg"] = int(row["weight_kg"])
             row["refrigerated"] = row["refrigerated"].strip().lower() == "true"
             rows.append(row)
     return rows
@@ -118,6 +122,7 @@ def assign() -> tuple[list[dict], list[dict]]:
 
     assigned: set[str] = set()
     vehicle_stops: dict[str, list[dict]] = {v["id"]: [] for v in vehicles}
+    vehicle_load_kg: dict[str, int] = {v["id"]: 0 for v in vehicles}
     vehicle_driver: dict[str, dict | None] = {v["id"]: None for v in vehicles}
     driver_total_minutes: dict[str, int] = {d["id"]: 0 for d in drivers}
     unassigned: list[dict] = []
@@ -141,6 +146,8 @@ def assign() -> tuple[list[dict], list[dict]]:
             v = vehicle_dict[vid]
             if v["preferred_zone_kind"] != "any" and v["preferred_zone_kind"] != zone_kind(deliv["zone"]):
                 continue
+            if vehicle_load_kg[vid] + deliv["weight_kg"] > v["capacity_kg"]:
+                continue
             stops_count = len(vehicle_stops[vid])
             route_est = 0
             if vehicle_driver[vid] is not None:
@@ -155,6 +162,8 @@ def assign() -> tuple[list[dict], list[dict]]:
                     continue
                 v = vehicle_dict[vid]
                 if v["refrigerated"]:
+                    continue
+                if vehicle_load_kg[vid] + deliv["weight_kg"] > v["capacity_kg"]:
                     continue
                 stops_count = len(vehicle_stops[vid])
                 route_est = 0
@@ -217,10 +226,14 @@ def assign() -> tuple[list[dict], list[dict]]:
             vehicle_driver["V06"] = best_driver
             for deliv in refrig_deliveries:
                 vehicle_stops["V06"].append(deliv)
+                vehicle_load_kg["V06"] += deliv["weight_kg"]
                 assigned.add(deliv["id"])
             if best_driver:
                 est = estimate_route_minutes(vehicle_stops["V06"], best_driver, times)
                 driver_total_minutes[best_driver["id"]] = est
+            v06_cap = vehicle_dict["V06"]["capacity_kg"]
+            if vehicle_load_kg["V06"] > v06_cap:
+                warn(f"V06 refrigerated load {vehicle_load_kg['V06']} kg exceeds capacity {v06_cap} kg")
 
     # Phase B — Critical + strict (non-refrigerated)
     phase_b = [d for d in deliveries if d["priority"] in ("critical", "strict") and not d["refrigerated"] and d["id"] not in assigned]
@@ -240,6 +253,7 @@ def assign() -> tuple[list[dict], list[dict]]:
             continue
         vehicle_driver[vid] = drv
         vehicle_stops[vid].append(deliv)
+        vehicle_load_kg[vid] += deliv["weight_kg"]
         assigned.add(deliv["id"])
         est = estimate_route_minutes(vehicle_stops[vid], drv, times)
         driver_total_minutes[drv["id"]] = est
@@ -268,6 +282,7 @@ def assign() -> tuple[list[dict], list[dict]]:
             continue
         vehicle_driver[vid] = drv
         vehicle_stops[vid].append(deliv)
+        vehicle_load_kg[vid] += deliv["weight_kg"]
         assigned.add(deliv["id"])
         est = estimate_route_minutes(vehicle_stops[vid], drv, times)
         driver_total_minutes[drv["id"]] = est
@@ -278,6 +293,11 @@ def assign() -> tuple[list[dict], list[dict]]:
         if d["id"] not in assigned:
             warn(f"{d['id']} could not be assigned")
             unassigned.append(d)
+
+    for vid, load in vehicle_load_kg.items():
+        cap = vehicle_dict[vid]["capacity_kg"]
+        if load > cap:
+            warn(f"{vid} load {load} kg exceeds capacity {cap} kg")
 
     routes = []
     for vid, stops in vehicle_stops.items():
@@ -399,7 +419,6 @@ def export_summary_txt(routes: list[dict], unassigned: list[dict]) -> None:
     lines.append(f"Medical delivery plan — prototype")
     lines.append(f"Generated: {datetime.now().isoformat(timespec='seconds')}")
     lines.append("=" * 60)
-    total_drive = 0
     assigned_count = 0
 
     for route in routes:
@@ -410,7 +429,9 @@ def export_summary_txt(routes: list[dict], unassigned: list[dict]) -> None:
         v = route["vehicle"]
         ttl = route["total_minutes"]
         h, m = divmod(ttl, 60)
-        lines.append(f"\nVehicle {route['vehicle_id']} ({v['type']}, {drv_name}) — {len(rs)} stops, {h}h{m:02d}")
+        load_kg = sum(stop.get("weight_kg", 0) for stop in route.get("stops", []))
+        cap_kg = v.get("capacity_kg", 0)
+        lines.append(f"\nVehicle {route['vehicle_id']} ({v['type']}, {drv_name}) — {len(rs)} stops, {h}h{m:02d}, {load_kg} kg / {cap_kg} kg")
         for stop in rs:
             pmark = ""
             if stop["priority"] == "critical":
@@ -419,8 +440,6 @@ def export_summary_txt(routes: list[dict], unassigned: list[dict]) -> None:
                 pmark = "(refrigerated)"
             lines.append(f"  {stop['arrival_time']}  {stop['delivery_id']}  {stop['client_name']}  {pmark}")
             assigned_count += 1
-        for s in rs:
-            total_drive += route["total_minutes"]
 
     lines.append(f"\n{'─' * 40}")
     if unassigned:

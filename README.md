@@ -10,7 +10,7 @@ The planner reads sample delivery data (18 deliveries, 6 vehicles, 5 drivers, tr
 
 ## Scenario
 
-A small medical-delivery company operates from a central Paris depot, serving hospitals, pharmacies, clinics, and laboratories across Paris and four inner-suburb zones. The fleet has 3 small Paris vans, 2 large suburb vans, and 1 refrigerated van. Five drivers handle 15–20 deliveries per day. Constraints include refrigerated-product handling, critical hospital 09:00 deadlines, strict time windows, and a 10-hour maximum driver shift.
+A small medical-delivery company operates from a warehouse in the Paris inner suburbs, serving hospitals, pharmacies, clinics, and laboratories across Paris and four inner-suburb zones. The fleet has 3 small Paris vans, 2 large suburb vans, and 1 refrigerated van. Five drivers handle 15–20 deliveries per day. Constraints include refrigerated-product handling, critical hospital 09:00 deadlines, strict time windows, and a 10-hour maximum driver shift. Travel times between the warehouse and each delivery zone come from the company's operational averages and are stored in `data/travel_times.csv`.
 
 ## Project layout
 
@@ -63,11 +63,11 @@ The planner defaults to straight-line polylines between stops. To get street-lev
 4. Export and run:
 
 ```bash
-export $(cat .env | xargs)
+export $(grep -v '^#' .env | xargs)
 python3 prototype.py
 ```
 
-If `requests` is not installed: `pip3 install requests`. Without a key set, the planner falls back to straight-line polylines and never imports `requests`. The free ORS key has a ~40 request/day limit — this project makes at most 6 calls per run (one per vehicle route).
+If `requests` is not installed: `pip3 install requests`. Without a key set, the planner falls back to straight-line polylines and never imports `requests`. OpenRouteService free-tier quotas may change. This prototype reduces calls by requesting each route once per run and caching the result in `routes.json`.
 
 **Important:** the ORS API key is never exposed in `routes.json`, the README, or any web file. The frontend only reads pre-computed polylines.
 
@@ -106,9 +106,11 @@ After assignment, each vehicle's route is walked in order. Arrival times are com
 
 Unassigned deliveries are listed with the reason in all output files.
 
+Additionally, a per-vehicle capacity check rejects any candidate vehicle whose cumulative `weight_kg` load would exceed its `capacity_kg`. If a delivery cannot fit any eligible vehicle, it is flagged as unassigned with a warning.
+
 ## Known limitations
 
-- **Capacity (kg) is not modeled.** Adding a `weight_kg` column to deliveries and `current_load_kg` tracking per route would be a one-day extension.
+- **Capacity is checked as a simple kg total** per vehicle (sum of `weight_kg` from `deliveries.csv` vs. `capacity_kg` on each vehicle). Volume, package dimensions, and dynamic loading constraints are not modeled.
 - **Travel times are static averages** from `travel_times.csv` — they do not vary by time of day or traffic conditions.
 - **Single depot** only. Multi-depot routing is not supported.
 - **5 drivers / 6 vehicles fleet is fixed.** Dynamic fleet resizing is not implemented.
@@ -120,7 +122,7 @@ Unassigned deliveries are listed with the reason in all output files.
 
 | File | Columns | Notes |
 |------|---------|-------|
-| `deliveries.csv` | id, client_name, client_type, address, zone, lat, lon, priority, time_window_start, time_window_end, refrigerated, service_minutes, notes | 18 sample deliveries exercising all rule sets |
+| `deliveries.csv` | id, client_name, client_type, address, zone, lat, lon, priority, time_window_start, time_window_end, refrigerated, service_minutes, weight_kg, notes | 18 sample deliveries exercising all rule sets |
 | `vehicles.csv` | id, type, capacity_kg, refrigerated, preferred_zone_kind | 6 vehicles; prefered_zone_kind is coarse (paris/suburb) |
 | `drivers.csv` | id, name, refrigerated_certified, known_zones (;-separated), shift_start | 5 drivers; 2 certified for refrigerated |
 | `travel_times.csv` | from, to, minutes | Symmetric table including both directions explicitly |
