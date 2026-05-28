@@ -60,10 +60,9 @@ The planner defaults to straight-line polylines between stops. To get street-lev
 1. Copy `.env.example` to `.env` (this file is git-ignored).
 2. Get a free API key from https://openrouteservice.org/dev/#/signup.
 3. Set your key: `ORS_API_KEY=your_free_key_here`.
-4. Export and run:
+4. Run the planner (it auto-loads `.env` from the project root):
 
 ```bash
-export $(grep -v '^#' .env | xargs)
 python3 prototype.py
 ```
 

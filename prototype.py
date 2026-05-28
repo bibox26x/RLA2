@@ -33,6 +33,38 @@ def warn(msg: str) -> None:
     print(msg, file=sys.stderr)
 
 
+def load_env_file(path: Path = ROOT / ".env") -> None:
+    """Load simple KEY=VALUE pairs from a .env file into os.environ.
+
+    Existing environment variables are preserved.
+    """
+    if not path.exists():
+        return
+
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as e:
+        warn(f"Could not read {path.name}: {e}")
+        return
+
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        if "=" not in line:
+            continue
+
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if not key:
+            continue
+
+        os.environ.setdefault(key, value)
+
+
 def parse_time(hhmm: str) -> datetime:
     hhmm = hhmm.strip()
     if ":" in hhmm:
@@ -560,6 +592,7 @@ def fetch_ors_polyline(coords: list[list[float]], vehicle_id: str = "") -> list[
 
 
 def main() -> None:
+    load_env_file()
     print("Medical delivery planner — loading data...")
     routes, unassigned = assign()
     times = load_travel_times()
