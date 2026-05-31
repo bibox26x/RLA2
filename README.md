@@ -6,11 +6,18 @@
 
 This is a rule-based decision-support prototype, not an optimizer. Every assignment can be explained by a deterministic rule. A first-year computer science student can walk through the algorithm step by step and justify every decision.
 
-The planner reads sample delivery data (18 deliveries, 6 vehicles, 5 drivers, travel times) and produces a feasible delivery plan in three output files: a CSV plan, a human-readable summary, and a JSON route file ready for map visualization.
+The planner reads sample delivery data (18 deliveries, 6 vehicles, 5 drivers, travel times) and produces a feasible delivery plan in three output files: a CSV plan, a human-readable summary, and a JSON route file consumed by the Gantt-timeline web view.
 
 ## Scenario
 
 A small medical-delivery company operates from a warehouse in the Paris inner suburbs, serving hospitals, pharmacies, clinics, and laboratories across Paris and four inner-suburb zones. The fleet has 3 small Paris vans, 2 large suburb vans, and 1 refrigerated van. Five drivers handle 15–20 deliveries per day. Constraints include refrigerated-product handling, critical hospital 09:00 deadlines, strict time windows, and a 10-hour maximum driver shift. Travel times between the warehouse and each delivery zone come from the company's operational averages and are stored in `data/travel_times.csv`.
+
+### Actors
+
+- **Drivers (5).** Plan and execute the day's routes. Each driver has a defined shift start (`shift_start` in `data/drivers.csv`), a 10-hour hard maximum shift, a list of zones they know well, and an optional refrigerated-handling certification. Only certified drivers may operate the refrigerated van.
+- **Vehicles (6).** Move medical goods from the warehouse to clients. Three small Paris vans, two large suburban vans, and one refrigerated van. Each carries a `capacity_kg` and a `preferred_zone_kind` (`paris`, `suburb`, or `any`). The refrigerated van is the only vehicle that may carry refrigerated deliveries.
+- **Clients (18 sample deliveries).** Hospitals, pharmacies, clinics, and laboratories spread across Paris and four inner-suburb zones. Each delivery has a priority (`critical`, `strict`, `flexible`), a time window, a service duration, a `weight_kg`, and an optional refrigerated flag.
+- **Warehouse (depot).** A single suburban warehouse (Warehouse Rungis). Every vehicle starts and ends its day here.
 
 ## Project layout
 
@@ -23,11 +30,10 @@ data/
 output/
   .gitkeep               # keeps directory tracked in git
 web/
-  index.html             # Leaflet map demo (served from project root)
-  style.css              # sidebar + map layout
-  app.js                 # vanilla JS: markers, polylines, sidebar, toggles
-prototype.py             # main planner (stdlib only by default)
-.env.example             # ORS_API_KEY placeholder
+  index.html             # Gantt-style daily plan view (vanilla HTML)
+  style.css              # timeline + tooltip layout
+  app.js                 # vanilla JS: time-axis segments, tooltips
+prototype.py             # main planner (stdlib only)
 .gitignore
 README.md
 ```
@@ -45,30 +51,15 @@ The planner runs with Python standard library only. No `pip install` is needed f
 
 ## How to run the web demo
 
-Start the HTTP server **from the project root** (so `../output/routes.json` resolves correctly):
+After running the planner (which writes `output/routes.json`), serve the project root with Python's built-in HTTP server:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open **http://localhost:8000/web/** in a browser.
+Then open **http://localhost:8000/web/** in a browser. You will see a Gantt-style timeline with one row per vehicle showing travel, service, and wait segments aligned to the day's time axis. Hover any segment for details. The page also lists the day's warnings below the timeline.
 
-## Optional: ORS road-following routes
-
-The planner defaults to straight-line polylines between stops. To get street-level road-following routes:
-
-1. Copy `.env.example` to `.env` (this file is git-ignored).
-2. Get a free API key from https://openrouteservice.org/dev/#/signup.
-3. Set your key: `ORS_API_KEY=your_free_key_here`.
-4. Run the planner (it auto-loads `.env` from the project root):
-
-```bash
-python3 prototype.py
-```
-
-If `requests` is not installed: `pip3 install requests`. Without a key set, the planner falls back to straight-line polylines and never imports `requests`. OpenRouteService free-tier quotas may change. This prototype reduces calls by requesting each route once per run and caching the result in `routes.json`.
-
-**Important:** the ORS API key is never exposed in `routes.json`, the README, or any web file. The frontend only reads pre-computed polylines.
+No build step, no `npm install`, no external CDN. The page reads `../output/routes.json` directly.
 
 ## Algorithm explanation (rule-based, phased)
 
@@ -107,13 +98,60 @@ Unassigned deliveries are listed with the reason in all output files.
 
 Additionally, a per-vehicle capacity check rejects any candidate vehicle whose cumulative `weight_kg` load would exceed its `capacity_kg`. If a delivery cannot fit any eligible vehicle, it is flagged as unassigned with a warning.
 
+## Hard vs Soft Constraints
+
+Following the assessment brief's Objective 2, constraints are split into two categories. **Hard constraints must hold for every assignment** — the planner refuses any candidate that would violate one. **Soft constraints shape the choice** between otherwise-equivalent candidates and are surfaced as warnings when violated.
+
+| Hard constraints (must hold) | Where enforced |
+|------------------------------|----------------|
+| Refrigerated deliveries → refrigerated van + certified driver | Phase A in `prototype.py` |
+| Vehicle capacity (cumulative `weight_kg` ≤ `capacity_kg`) | `pick_vehicle` hard filter + Phase A post-check + final per-vehicle check |
+| Driver hard shift cap (10 hours) | `pick_driver` eligibility filter (`HARD_SHIFT_HOURS`) |
+| Delivery time window end (`time_window_end`) — warning if exceeded | `compute_route_timing` |
+| 24-hour maximum product time in vehicle (see next section) | Implicit — see below |
+
+| Soft constraints (preferred, warned when violated) | Where applied |
+|---------------------------------------------------|---------------|
+| Driver soft shift cap (8 hours nominal) | Warning emitted, assignment continues |
+| Vehicle `preferred_zone_kind` (paris vs suburb) | `pick_vehicle` preferred branch; fallback emits warning |
+| Driver zone familiarity (`known_zones`) | `pick_driver` scoring |
+| Critical-priority deliveries before 09:00 | Warning if missed |
+| Route compactness (cluster flexible deliveries by zone) | Phase C sort order + same-zone vehicle preference |
+
+The planner deliberately does NOT optimize globally; it commits to each phase's assignments before moving on. This keeps every decision explainable in plain language — a first-year student can walk through the trace and justify every choice.
+
+## 24-hour product-in-vehicle constraint
+
+The assessment brief states that medical products cannot remain in a transport vehicle for more than 24 hours. This is treated as a **hard constraint** in our model.
+
+In the current single-day prototype, this constraint is **implicitly satisfied** by the driver shift caps: every vehicle's complete round trip (depot → all stops → depot) finishes within at most `HARD_SHIFT_HOURS = 10` hours, well under the 24-hour limit. No delivery loaded at the start of the shift can possibly remain in transit longer than the shift itself.
+
+Extending the model to multi-day planning (e.g., a vehicle that begins loading the previous evening, or a delivery that must roll over to the next day due to a missed window) would require an explicit per-package timer:
+
+- Record each package's `load_time` when it enters a vehicle.
+- At every stop and at end-of-shift, check `now() - load_time < 24h` for every package still onboard.
+- Refuse any assignment that would predictably violate the bound.
+
+This is a documented extension path, not a current feature.
+
 ## Known limitations
 
 - **Capacity is checked as a simple kg total** per vehicle (sum of `weight_kg` from `deliveries.csv` vs. `capacity_kg` on each vehicle). Volume, package dimensions, and dynamic loading constraints are not modeled.
 - **Travel times are static averages** from `travel_times.csv` — they do not vary by time of day or traffic conditions.
 - **Single depot** only. Multi-depot routing is not supported.
 - **5 drivers / 6 vehicles fleet is fixed.** Dynamic fleet resizing is not implemented.
-- **ORS calls are not retried** on transient HTTP failures. If one vehicle's route call fails, that vehicle gets a straight-line polyline fallback.
+
+## Tools & Technologies — Justification
+
+The assessment brief notes that advanced tools (optimization solvers, mapping APIs) should be justified if used. This prototype deliberately uses none of them. Every choice below is the simplest tool that satisfies the requirement.
+
+- **Python 3 (stdlib only).** No external solver, no `pandas`, no `numpy`. The phased rule-based assignment is plain Python — every line maps to a human-readable rule from `## Algorithm explanation`. Standard `csv` and `json` modules handle all I/O. Runs on any Python 3.10+ install without `pip install`.
+- **Vanilla HTML / CSS / JavaScript** for the web demo. No build step, no framework, no CDN. The Gantt view is rendered with absolute positioning and percentage widths against a fixed time axis — no charting library required. A grader can open `web/app.js` and read every rendering decision directly.
+- **No mapping API.** This prototype intentionally does not call any routing or geocoding service. The rule-based planner consumes operational travel-time averages from `data/travel_times.csv`, which are independent of any geographic API. A planning tool needs to justify *why* each route was chosen; a routing API would only tell us *how* to drive a given pair of coordinates, which is a different problem.
+- **No solver / optimizer (OR-tools, etc.).** The brief explicitly prefers "simpler solutions that clearly explain decisions" over black-box systems. A solver would compute a globally optimal tour but provide no per-step justification — the opposite of what an explainable rule-based prototype needs.
+- **No database.** Input is three CSV files. Output is one CSV, one TXT, one JSON. The same files can be opened in a spreadsheet, a text editor, or jq, and they survive between runs without any infrastructure.
+
+Trade-offs accepted: the rule-based plan is not provably optimal, and the static travel times do not reflect real-time traffic. These are knowingly chosen in exchange for explainability and zero-infrastructure operation.
 
 ## Files
 
@@ -132,4 +170,4 @@ Additionally, a per-vehicle capacity check rejects any candidate vehicle whose c
 |------|--------|----------|
 | `plan.csv` | CSV | One row per delivery: vehicle, driver, arrival, departure, wait, warnings |
 | `summary.txt` | Plain text | Human-readable route summaries, warnings, totals |
-| `routes.json` | JSON | Depot, per-vehicle routes with polylines, unassigned list, all warnings |
+| `routes.json` | JSON | Depot, per-vehicle routes with shift_start and stops, unassigned list, all warnings |

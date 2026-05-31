@@ -2,18 +2,57 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Medical Delivery Demo</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Medical Delivery — Daily Plan</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="map"></div>
-  <aside id="sidebar">
-    <h1>Medical delivery — Paris prototype</h1>
-    <section id="vehicle-list"></section>
-    <section id="warnings"></section>
-  </aside>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <header class="topbar">
+    <div class="topbar-title">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v12M2 8h12"/></svg>
+        </span>
+        <span class="brand-text">RLA · Medical Delivery</span>
+      </div>
+      <h1>Daily plan</h1>
+      <p class="subtitle">Generated <span id="gen-date">—</span> · 5 vehicles · 18 deliveries planned</p>
+    </div>
+    <div class="topbar-stats" id="stats"></div>
+  </header>
+
+  <main class="board" id="board">
+    <div class="board-axis">
+      <div class="axis-spacer"></div>
+      <div class="axis-track" id="axis-track"></div>
+    </div>
+
+    <div class="rows-wrap">
+      <div class="overlay" id="overlay"></div>
+      <div class="rows" id="rows"></div>
+    </div>
+  </main>
+
+  <section class="warnings-section" id="warnings"></section>
+
+  <footer class="legend">
+    <div class="legend-group">
+      <span class="legend-title">Service blocks</span>
+      <span class="legend-item"><span class="swatch svc-flex"></span>flexible</span>
+      <span class="legend-item"><span class="swatch svc-strict"></span>strict window</span>
+      <span class="legend-item"><span class="swatch svc-critical"></span>critical</span>
+      <span class="legend-item"><span class="swatch svc-cold"></span>refrigerated</span>
+    </div>
+    <div class="legend-group">
+      <span class="legend-title">Other segments</span>
+      <span class="legend-item"><span class="swatch trv"></span>travel</span>
+      <span class="legend-item"><span class="swatch wait"></span>wait (early)</span>
+      <span class="legend-item"><span class="swatch deadline-mark"></span>09:00 critical deadline</span>
+    </div>
+  </footer>
+
+  <div id="tooltip" hidden></div>
+
   <script src="app.js"></script>
 </body>
 </html>

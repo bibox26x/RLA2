@@ -5,7 +5,6 @@ Every assignment follows explicit phased rules that a first-year student can exp
 """
 import csv
 import json
-import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -15,8 +14,8 @@ DATA = ROOT / "data"
 OUT = ROOT / "output"
 
 # Suburban logistics warehouse — Rungis area, inner southern Paris suburbs.
-# The lat/lon is used for map visualization; travel times to each zone come
-# from the company's operational averages in data/travel_times.csv.
+# The lat/lon is kept for future geographic views; the rule-based planner
+# uses only the symbolic "depot" key in data/travel_times.csv.
 DEPOT = {"name": "Warehouse Rungis", "lat": 48.7569, "lon": 2.3500}
 WORK_DAY_START = "08:00"
 CRITICAL_TARGET = "09:00"
@@ -31,38 +30,6 @@ WARNINGS: list[str] = []
 def warn(msg: str) -> None:
     WARNINGS.append(msg)
     print(msg, file=sys.stderr)
-
-
-def load_env_file(path: Path = ROOT / ".env") -> None:
-    """Load simple KEY=VALUE pairs from a .env file into os.environ.
-
-    Existing environment variables are preserved.
-    """
-    if not path.exists():
-        return
-
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError as e:
-        warn(f"Could not read {path.name}: {e}")
-        return
-
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[len("export "):].strip()
-        if "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip().strip('"').strip("'")
-        if not key:
-            continue
-
-        os.environ.setdefault(key, value)
 
 
 def parse_time(hhmm: str) -> datetime:
@@ -507,27 +474,17 @@ def export_routes_json(routes: list[dict], unassigned: list[dict]) -> None:
         drv = route["driver"]
         v = route["vehicle"]
 
-        polyline = [[DEPOT["lat"], DEPOT["lon"]]]
-        for stop in rs:
-            polyline.append([stop["lat"], stop["lon"]])
-        polyline.append([DEPOT["lat"], DEPOT["lon"]])
-
-        try:
-            ors_poly = fetch_ors_polyline(polyline, route["vehicle_id"])
-            if ors_poly is not None:
-                polyline = ors_poly
-        except Exception:
-            pass
-
         vehicles_out.append({
             "vehicle_id": route["vehicle_id"],
             "vehicle_type": v["type"],
             "driver_name": drv["name"] if drv else "—",
+            "shift_start": drv["shift_start"] if drv else "08:00",
             "color": VEHICLE_COLORS[i % len(VEHICLE_COLORS)],
             "refrigerated": v["refrigerated"],
+            "load_kg": sum(s.get("weight_kg", 0) for s in route.get("stops", [])),
+            "capacity_kg": v.get("capacity_kg", 0),
             "total_minutes": route["total_minutes"],
             "stops": rs,
-            "polyline": polyline,
         })
 
     unassigned_out = []
@@ -558,41 +515,7 @@ def export_routes_json(routes: list[dict], unassigned: list[dict]) -> None:
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 
-def fetch_ors_polyline(coords: list[list[float]], vehicle_id: str = "") -> list[list[float]] | None:
-    ors_key = os.environ.get("ORS_API_KEY")
-    if not ors_key:
-        return None
-    try:
-        import requests  # type: ignore
-    except ImportError:
-        return None
-
-    ors_coords = [[lon, lat] for lat, lon in coords]
-    url = "https://api.openrouteservice.org/v2/directions/driving-car/geojson"
-    headers = {"Authorization": ors_key, "Content-Type": "application/json"}
-    body = {"coordinates": ors_coords}
-
-    try:
-        resp = requests.post(url, json=body, headers=headers, timeout=10)
-    except Exception as e:
-        warn(f"ORS API failure for vehicle {vehicle_id}: {e}")
-        return None
-
-    if resp.status_code != 200:
-        warn(f"ORS API failure for vehicle {vehicle_id}: HTTP {resp.status_code}")
-        return None
-
-    try:
-        geom = resp.json()["features"][0]["geometry"]["coordinates"]
-    except Exception as e:
-        warn(f"ORS API failure for vehicle {vehicle_id}: bad response — {e}")
-        return None
-
-    return [[lat, lon] for lon, lat in geom]
-
-
 def main() -> None:
-    load_env_file()
     print("Medical delivery planner — loading data...")
     routes, unassigned = assign()
     times = load_travel_times()
