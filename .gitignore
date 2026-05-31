@@ -15,6 +15,12 @@ venv/
 .idea/
 .claude/
 
+# Analysis output
+.understand-anything/
+
+# Office temp files
+~$*
+
 # Generated output (kept tracked-but-empty via output/.gitkeep)
 output/*
 !output/.gitkeep
